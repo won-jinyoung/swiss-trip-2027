@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스위스 가족여행 · 2027년 7월</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  /* 흑백 미니멀: 검정·흰색 + 회색 두 단계. 색 대신 굵기·크기·여백으로 구분 */
+  :root {
+    --bg: #FFFFFF;
+    --ink: #000000;
+    --sub: #6B6B6B;
+    --faint: #A3A3A3;
+    --line: #E6E6E6;
+    --soft: #F4F4F4;
+    --accent: #E6FF00;   /* 선택한 날만 쓰는 강조색 (네온 노랑). 위에 올리는 글자는 항상 검정 */
+  }
+  :root[data-theme="dark"] { --bg: #000000; --ink: #FFFFFF; --sub: #A3A3A3; --faint: #6B6B6B; --line: #262626; --soft: #141414; --accent: #E6FF00; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #000000; --ink: #FFFFFF; --sub: #A3A3A3; --faint: #6B6B6B; --line: #262626; --soft: #141414; --accent: #E6FF00; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    font-size: 16px; line-height: 1.65; font-feature-settings: "tnum";
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 44%) minmax(0, 1fr); min-height: 100vh; }
+
+  /* ---------- 지도 쪽 ---------- */
+  .map-side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+  .head { padding: 40px 40px 28px; }
+  .head h1 { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -0.035em; }
+  .head .when { margin: 10px 0 0; color: var(--sub); font-size: 15px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 22px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--sub); }
+  .facts b { display: block; color: var(--ink); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  #map { flex: 1; min-height: 300px; border-top: 1px solid var(--line); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 14px 40px 18px; font-size: 13px; color: var(--sub); border-top: 1px solid var(--line); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 20px; height: 0; border-top: 2px solid var(--ink); display: inline-block; }
+  .legend i.dash { border-top-style: dashed; }
+  .legend .num { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 10px; font-weight: 700; display: inline-grid; place-items: center; font-style: normal; }
+  .legend .lab { font-size: 11px; font-weight: 700; border: 1.5px solid var(--ink); padding: 0 5px; font-style: normal; color: var(--ink); background: var(--bg); }
+  .legend .air { font-size: 11px; font-weight: 700; background: var(--ink); color: var(--bg); border-radius: 999px; padding: 0 7px; font-style: normal; }
+
+  /* 지도: 회색 지도 위에 검정 선. 다크는 지도를 뒤집음 */
+  .leaflet-container { background: var(--bg); font-family: inherit; }
+  .leaflet-tile-pane { filter: grayscale(1) contrast(.92) brightness(1.04); }
+  :root[data-theme="dark"] .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(.75) contrast(.95); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(.75) contrast(.95); } }
+  .leaflet-bar a { background: var(--bg); color: var(--ink); border-color: var(--line); }
+  .leaflet-control-attribution { background: color-mix(in srgb, var(--bg) 80%, transparent) !important; color: var(--sub); }
+  .leaflet-control-attribution a { color: var(--sub); }
+  .leaflet-tooltip { background: var(--ink); color: var(--bg); border: 0; border-radius: 0; box-shadow: none; font-size: 12px; font-weight: 600; padding: 3px 8px; }
+  .leaflet-tooltip-top::before { border-top-color: var(--ink); }
+  .pin { width: 26px; height: 26px; border-radius: 50%; background: var(--bg); color: var(--ink); border: 2px solid var(--ink); font-weight: 700; font-size: 13px; display: grid; place-items: center; cursor: pointer; transition: transform .2s; }
+  .pin.on { background: var(--accent); border-color: #000; color: #000; transform: scale(1.25); }
+  .pin.dim { opacity: .45; }
+  .stay-pin { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--bg); border: 1.5px solid var(--ink); padding: 1px 7px; transform: translate(-50%, 10px); }
+  .stay-pin.up { transform: translate(-50%, calc(-100% - 18px)); }
+  .stay-pin.left { transform: translate(calc(-100% - 12px), -50%); }
+  .air-pin { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--bg); background: var(--ink); border-radius: 999px; padding: 3px 10px 3px 7px; }
+  .air-pin.east { transform: translate(-13px, -50%); }
+  .air-pin svg { width: 13px; height: 13px; fill: currentColor; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); border: 2px solid var(--bg); transition: opacity .2s; }
+  .dot.on { background: var(--accent); width: 13px; height: 13px; border-color: #000; }
+  .dot.dim { opacity: .35; }
+
+  /* ---------- 일정 쪽 ---------- */
+  .route { padding: 40px 48px 96px; max-width: 760px; }
+  .route > h2 { font-size: 15px; margin: 0; font-weight: 700; }
+  .route > .hint { color: var(--sub); margin: 2px 0 28px; font-size: 14px; }
+  .stays { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 0 56px; border-top: 1px solid var(--ink); }
+  .stays div { padding: 12px 12px 0 0; }
+  .stays b { display: block; font-size: 15px; font-weight: 700; }
+  .stays small { color: var(--sub); font-size: 13px; line-height: 1.5; display: block; }
+
+  ol.days { list-style: none; margin: 0; padding: 0; }
+  .day { position: relative; display: grid; grid-template-columns: 76px minmax(0, 1fr); padding: 0 0 56px; }
+  .day::before { content: ""; position: absolute; left: 22px; top: 60px; bottom: 8px; width: 1px; background: var(--line); }
+  .day:last-child::before { display: none; }
+  .station {
+    width: 46px; height: 56px; padding: 0; border: 0; background: none; cursor: pointer;
+    font-size: 48px; font-weight: 200; line-height: 1; letter-spacing: -0.04em; text-align: left; color: var(--ink);
+    transition: background .2s, color .2s;
+  }
+  .station small { display: none; }
+  .day.active .station { background: var(--accent); color: #000; text-align: center; }
+  .date { font-size: 13px; color: var(--sub); margin: 4px 0 2px; }
+  .day h3 { margin: 0 0 18px; font-size: 22px; line-height: 1.35; font-weight: 700; letter-spacing: -0.02em; }
+
+  .photos { display: grid; grid-template-columns: 2fr 1fr; gap: 3px; aspect-ratio: 16 / 7; margin: 0 0 18px; }
+  .photos.one { grid-template-columns: 1fr; }
+  figure { margin: 0; position: relative; overflow: hidden; background: var(--soft); }
+  figure img { width: 100%; height: 100%; object-fit: cover; display: block; filter: grayscale(1) contrast(1.05); transition: filter .5s; }
+  .card:hover figure img, .card.open figure img { filter: none; }
+  figure figcaption { position: absolute; left: 0; bottom: 0; color: #fff; background: #000; font-size: 11px; font-weight: 600; padding: 1px 7px; }
+  figure .ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: 13px; }
+
+  .move { display: flex; gap: 12px; font-size: 14px; margin: 0 0 10px; }
+  .move::before { content: "이동"; color: var(--sub); flex: 0 0 60px; }
+  .move b { font-weight: 600; }
+  .plan { margin: 0; padding: 0; list-style: none; }
+  .plan li { display: grid; grid-template-columns: 60px 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .plan span { color: var(--sub); font-size: 14px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 14px 0 0; font-size: 13px; color: var(--sub); }
+  .meta b { color: var(--ink); font-weight: 600; margin-left: 4px; }
+  .meta .warn { color: var(--ink); font-weight: 600; }
+  .meta .warn::before { content: "! "; }
+
+  /* 상세 일정: 카드 아래로 펼치기 */
+  details.more { margin: 18px 0 0; border-top: 1px solid var(--ink); }
+  details.more summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; font-size: 14px; font-weight: 700; }
+  details.more summary::-webkit-details-marker { display: none; }
+  details.more summary::after { content: "+"; font-size: 22px; font-weight: 300; line-height: 1; }
+  details.more[open] summary::after { content: "−"; }
+  details.more summary .lbl-open { display: none; }
+  details.more[open] summary .lbl-open { display: inline; }
+  details.more[open] summary .lbl-closed { display: none; }
+  .tl { list-style: none; margin: 0; padding: 0 0 4px; }
+  .tl li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .tl li:first-child { border-top: 0; }
+  .tl time { font-size: 14px; font-weight: 600; }
+  .tl p { margin: 0; font-size: 15px; }
+  .tl small { display: block; color: var(--sub); font-size: 13px; line-height: 1.55; margin-top: 2px; }
+  .tips { margin: 8px 0 0; padding: 14px 16px; background: var(--soft); }
+  .tips h4 { margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+  .tips ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--sub); }
+  .tips li { padding: 2px 0; }
+
+  .after { margin: 8px 0 0 76px; padding-top: 24px; border-top: 1px solid var(--ink); }
+  .after h2 { font-size: 15px; margin: 0 0 12px; font-weight: 700; }
+  .todo { margin: 0; padding-left: 20px; font-size: 15px; }
+  .todo li { padding: 4px 0; }
+  .credit { color: var(--sub); font-size: 12px; margin-top: 40px; }
+  .theme { position: fixed; right: 16px; bottom: 16px; z-index: 1000; border: 1px solid var(--ink); background: var(--bg); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .map-side { position: relative; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    .head { padding: 28px 20px 20px; }
+    .head h1 { font-size: 32px; }
+    #map { height: 46vh; flex: none; }
+    .legend { padding: 12px 20px 14px; }
+    .route { padding: 32px 20px 80px; }
+    .stays { grid-template-columns: 1fr 1fr; row-gap: 14px; }
+    .day { grid-template-columns: 52px minmax(0, 1fr); }
+    .day::before { left: 15px; top: 48px; }
+    .station { width: 34px; height: 44px; font-size: 36px; }
+    .tl li { grid-template-columns: 64px 1fr; }
+    .after { margin-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="map-side">
+    <div class="head">
+      <h1>스위스 가족여행</h1>
+      <p class="when">2027년 7월 2일(금) – 7월 10일(토), 8박 9일</p>
+      <ul class="facts">
+        <li><b>4명</b>엄마는 1~3일차 사촌언니 집</li>
+        <li><b>숙소 4곳</b>로잔, 태쉬, 인터라켄, 루체른</li>
+        <li><b>약 1,900만 원</b>예상 경비</li>
+      </ul>
+    </div>
+    <div id="map" role="region" aria-label="여행 경로 지도"></div>
+    <div class="legend">
+      <span><i></i>이동 경로</span>
+      <span><i style="border-top:4px solid var(--accent);outline:1.5px solid #000"></i>선택한 날</span>
+      <span><i class="dash"></i>엄마 (골든패스)</span>
+      <span><em class="num">1</em>일차 (누르면 그날로)</span>
+      <span><em class="lab">로잔 2박</em>숙소</span>
+      <span><em class="air">공항</em>제네바 도착, 취리히 출국</span>
+    </div>
+  </aside>
+
+  <main class="route">
+    <h2>날짜별 일정</h2>
+    <p class="hint">숫자를 누르면 지도가 그곳으로 움직여. 상세 일정은 각 날짜 아래에서 펼쳐 봐.</p>
+    <div class="stays" id="stays"></div>
+    <ol class="days" id="days"></ol>
+
+    <section class="after">
+      <h2>지금 할 일</h2>
+      <ol class="todo">
+        <li>숙소 예약 (무료 취소 요금): 체르마트(태쉬) 2박 → 인터라켄 3박 → 로잔 1박 → 루체른 1박</li>
+        <li>항공권: 경유편 <b>다구간</b>으로 검색. 갈 때 인천 → 제네바(오전·낮 도착), 올 때 취리히 → 인천(7/9 오후 출발). 일반 왕복과 가격 비교</li>
+        <li>출발 1~2달 전: 스위스 트래블 패스 8일권 (7/2 시작)</li>
+        <li>출발 1~2주 전: 융프라우요흐 좌석, 엄마 골든패스 좌석(7/5, 몽트뢰 → 인터라켄) 예약</li>
+        <li>6월: 재즈 페스티벌 개막일(7/2) 무료 무대 시간표, 그로세 샤이덱 고개 버스 여름 시간표 확인</li>
+      </ol>
+      <p class="credit">사진: 위키백과 공용 이미지. 지도: © swisstopo. 시간과 금액은 2026년 기준 예상치</p>
+    </section>
+  </main>
+</div>
+<button class="theme" id="theme" type="button">어둡게 보기</button>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const P = {
+  zrh: [47.4502, 8.5618], gva: [46.2381, 6.1090], lau: [46.5197, 6.6323], mon: [46.4312, 6.9107], chi: [46.4142, 6.9275],
+  visp: [46.2937, 7.8815], tae: [46.0683, 7.7779], zer: [46.0207, 7.7491], gor: [45.9837, 7.7845], riff: [45.9923, 7.7738],
+  spiez: [46.6865, 7.6801], int: [46.6863, 7.8632], isel: [46.7108, 7.9636], gri: [46.6242, 8.0414], ks: [46.5853, 7.9614],
+  jfj: [46.5475, 7.9853], wen: [46.5830, 7.9370], lbr: [46.5935, 7.9091], first: [46.6593, 8.0547], gs: [46.6539, 8.1018],
+  ros: [46.6797, 8.1527], mei: [46.7272, 8.1872], bru: [46.7576, 8.1382], luz: [47.0502, 8.3093],
+  kap: [47.0516, 8.3075], lion: [47.0585, 8.3105], stel: [46.0262, 7.7965], brienz: [46.7540, 8.0386],
+  gst: [46.4751, 7.2861], zwe: [46.5547, 7.3747]
+};
+const C = { lake: "--lake", rock: "--rock", ice: "--ice", meadow: "--meadow", home: "--home" };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+const DAYS = [
+  { n: 1, date: "7월 2일 금요일", title: "제네바공항 → 로잔, 사촌언니에게 인사", c: "lake", at: P.lau, zoom: 10,
+    move: "제네바공항 → 로잔 직행 약 45분",
+    plan: [["도착", "공항 안 기차역에서 로잔행 직행 (30분마다)"], ["오후", "숙소에 짐 두고 사촌언니 집 인사, 저녁 같이"], ["밤 (선택)", "힘이 남으면 몽트뢰 재즈 페스티벌 개막일 무료 무대 (기차 20분)"]],
+    stay: "로잔", mom: "같이 와서 사촌언니 집으로", warn: "첫날이라 피곤하면 재즈는 건너뛰기",
+    imgs: [["Lausanne_Cathedral", "로잔 대성당"], ["Montreux_Jazz_Festival", "몽트뢰 재즈 페스티벌"]],
+    path: [P.gva, P.lau, P.mon] },
+  { n: 2, date: "7월 3일 토요일", title: "시옹성 보고 체르마트로, 해 질 녘 고르너그라트", c: "rock", at: P.zer, zoom: 11,
+    move: "로잔 → 몽트뢰 → 비스프 → 태쉬 약 3시간",
+    plan: [["오전", "시옹성 (몽트뢰에서 버스 10분)"], ["낮", "몽트뢰에서 기차로 태쉬, 숙소에 짐"], ["늦은 오후", "하늘이 맑으면 고르너그라트 (마터호른 기회 1)"]],
+    stay: "태쉬", mom: "로잔 (사촌언니 집)",
+    imgs: [["Chillon_Castle", "시옹성"], ["Gornergrat", "고르너그라트"]],
+    path: [P.lau, P.mon, P.chi, P.visp, P.tae, P.zer, P.gor] },
+  { n: 3, date: "7월 4일 일요일", title: "리펠제에 비친 마터호른, 5개 호수길", c: "rock", at: P.riff, zoom: 13,
+    move: null,
+    plan: [["아침", "고르너그라트 열차 → 로텐보덴 하차 (마터호른 기회 2)"], ["오전", "리펠제 → 리펠베르크 하이킹 1시간"], ["오후", "수네가 → 5개 호수길 (힘들면 슈텔리제만)"]],
+    stay: "태쉬", mom: "로잔", warn: "일요일: 마트가 쉬거나 일찍 닫음",
+    imgs: [["Riffelsee", "리펠제"], ["Matterhorn", "마터호른"]],
+    path: [P.zer, P.riff, P.zer, P.stel], focus: [P.zer, P.riff, P.gor, P.stel] },
+  { n: 4, date: "7월 5일 월요일", title: "인터라켄으로, 브리엔츠 호수에서 수영", c: "ice", at: P.int, zoom: 11,
+    move: "체르마트 → 비스프 → 슈피츠 → 인터라켄 약 2시간 20분",
+    plan: [["아침", "마터호른 한 번 더 확인 (기회 3)"], ["낮", "인터라켄 숙소 체크인 (3박)"], ["오후", "버스로 이젤트발트, 브리엔츠 호수 수영 (흐리면 산책)"], ["저녁", "엄마 합류"]],
+    stay: "인터라켄", mom: "몽트뢰에서 골든패스로 인터라켄 합류",
+    imgs: [["Lake_Brienz", "브리엔츠 호수"], ["Iseltwald", "이젤트발트"]],
+    path: [P.zer, P.tae, P.visp, P.spiez, P.int, P.isel] },
+  { n: 5, date: "7월 6일 화요일", title: "융프라우요흐, 아이거 북벽 아래를 걸어서", c: "ice", at: P.jfj, zoom: 12,
+    move: "그린델발트 터미널 → 아이거 익스프레스",
+    plan: [["아침", "아이거 익스프레스 → 융프라우요흐 (흐리면 6일차와 맞바꾸기)"], ["점심", "아이거글렛쳐 하차 → 아이거 워크 1시간 → 클라이네 샤이덱"], ["오후", "벵어나알프까지 1시간 → 기차 → 라우터브루넨 폭포"]],
+    stay: "인터라켄", mom: "같이 (걷기 힘들면 기차로)",
+    imgs: [["Jungfraujoch", "융프라우요흐"], ["Eiger", "아이거"]],
+    path: [P.int, P.gri, P.ks, P.jfj, P.ks, P.wen, P.lbr, P.int] },
+  { n: 6, date: "7월 7일 수요일", title: "바흐알프제 아침 호수, 오후엔 로젠라우이 협곡", c: "meadow", at: P.first, zoom: 11,
+    move: "짐 없이 다녀오는 날. 밤엔 다시 인터라켄",
+    plan: [["아침", "피르스트 곤돌라 → 바흐알프제 왕복 2시간"], ["오후", "그로세 샤이덱 고개 버스 → 로젠라우이 협곡"], ["저녁", "마이링겐 → 기차로 인터라켄 복귀"]],
+    stay: "인터라켄", mom: "같이 (힘들면 바흐알프제만 보고 먼저 숙소로)",
+    imgs: [["Bachalpsee", "바흐알프제"], ["Rosenlaui", "로젠라우이"]],
+    path: [P.int, P.gri, P.first, P.gri, P.gs, P.ros, P.mei, P.brienz, P.int] },
+  { n: 7, date: "7월 8일 목요일", title: "호수 건너 루체른, 카펠교와 구시가지", c: "lake", at: P.luz, zoom: 13,
+    move: "인터라켄 → 브리엔츠 유람선 → 기차 → 루체른 약 3시간",
+    plan: [["오전", "브리엔츠 호수 유람선 (패스 무료)"], ["낮", "브리엔츠에서 기차로 브뤼니히 고개 넘어 루체른"], ["오후", "카펠교, 구시가지, 무제크 성벽"], ["저녁", "호숫가 저녁, 카펠교 야경"]],
+    stay: "루체른", mom: "같이",
+    imgs: [["Chapel_Bridge", "카펠교"], ["Lake_Lucerne", "루체른 호수"]],
+    path: [P.int, P.brienz, P.mei, P.bru, P.luz], focus: [P.luz, P.kap, P.lion] },
+  { n: 8, date: "7월 9일 금요일", title: "루체른 아침 산책 후 출국", c: "lake", at: P.luz, zoom: 13,
+    move: "루체른 → 취리히공항 약 1시간",
+    plan: [["오전", "빈사의 사자상, 호숫가, 기념품"], ["점심 후", "공항으로 → 출국"]],
+    stay: "기내", mom: "같이",
+    imgs: [["Lucerne", "루체른"], ["Lion_Monument", "빈사의 사자상"]],
+    path: [P.luz, P.zrh], focus: [P.luz, P.kap, P.lion] },
+  { n: 9, date: "7월 10일 토요일", title: "인천 도착", c: "home", at: P.zrh, zoom: 8, move: null, plan: [], stay: null, mom: null, imgs: [], path: [] },
+];
+
+// ---------- 상세 일정 (카드에서 펼쳐 보기) ----------
+// detail: [시간, 할 일, 보충 설명]   tips: 알아둘 것
+const DETAIL = {
+  1: {
+    detail: [
+      ["도착", "제네바공항 입국, 짐 찾기", "안내판의 기차(Gare/Train) 표시를 따라가면 바로 공항역"],
+      ["+30분", "스위스 트래블 패스 시작", "첫 기차를 타는 순간부터 8일이 세어짐. 앱(SBB Mobile)에 넣어 두면 편함"],
+      ["+45분", "공항역 → 로잔역 직행", "갈아타지 않음. 레만호를 오른쪽에 두고 달림"],
+      ["오후", "로잔 숙소 체크인", "숙소에서 '로잔 교통 카드'를 받으면 시내 버스·지하철 무료"],
+      ["늦은 오후", "사촌언니 집 인사, 저녁 같이", "엄마는 여기서부터 3일차까지 사촌언니 집"],
+      ["20:00 (선택)", "로잔 → 몽트뢰 기차 20분, 재즈 페스티벌 무료 무대", "개막일 저녁. 호숫가 야외 무대와 바. 1~2시간만 보고 돌아오기"],
+      ["밤", "로잔으로 돌아와 쉬기", "다음 날 아침 일찍 시옹성"],
+    ],
+    tips: ["비행기가 저녁에 도착하면 재즈는 빼고 인사만", "로잔 숙소는 역 근처로 (다음 날 아침 짐 들고 바로 기차)", "축제 무료 무대 시간표는 6월쯤 축제 홈페이지에 나옴"],
+  },
+  2: {
+    detail: [
+      ["08:00", "로잔 체크아웃 → 몽트뢰 기차 20분", "가는 길 왼쪽 창가에 라보 포도밭 (세계유산)"],
+      ["08:30", "몽트뢰역 짐 보관함에 큰 짐", "또는 짐을 들고 시옹성 가기 (보관함이 있음)"],
+      ["09:00", "시옹성 (버스 201번 10분)", "패스가 있으면 입장 무료. 아침 첫 시간이 한산함. 1시간 30분"],
+      ["11:00", "몽트뢰 호숫가 잠깐, 점심거리 사기", "프레디 머큐리 동상. 축제 노점이 줄지어 있음"],
+      ["12:00", "몽트뢰 → 비스프 → 태쉬", "약 2시간 30분. 비스프에서 한 번 갈아탐. 기차에서 점심"],
+      ["14:30", "태쉬 숙소에 짐 → 셔틀 12분 → 체르마트", "셔틀은 20분마다, 패스로 무료. 체르마트는 차가 못 들어감"],
+      ["15:30", "날씨 확인 → 맑으면 고르너그라트 등산열차 33분", "패스 50% 할인. 흐리면 마을 구경하고 내일 아침에"],
+      ["17:00", "고르너그라트 전망대 (3,089m)", "마터호른과 빙하가 한눈에. 해가 기울며 산이 붉어짐"],
+      ["저녁", "체르마트로 내려와 저녁 → 태쉬", "열차 막차 시간 꼭 확인"],
+    ],
+    tips: ["토요일이라 마트는 열지만, 내일(일요일) 먹을거리까지 오늘 사두기", "높은 곳은 7월에도 쌀쌀함. 바람막이 챙기기", "기차가 길어도 앉아서 쉬는 시간이라 걷는 날보다 덜 지침"],
+  },
+  3: {
+    detail: [
+      ["06:30", "일어나서 하늘 확인", "구름이 없으면 바로 출발. 아침이 제일 맑음"],
+      ["07:10", "태쉬 → 체르마트 셔틀", ""],
+      ["08:00", "고르너그라트 열차", "어제 못 봤으면 정상까지, 봤으면 로텐보덴에서 바로 내림"],
+      ["09:00", "로텐보덴 하차 → 리펠제 10분", "바람 없는 아침이면 호수에 마터호른이 거꾸로 비침"],
+      ["09:30", "리펠제 → 리펠베르크 하이킹 약 1시간", "내리막 위주. 운동화로 충분"],
+      ["11:00", "리펠베르크역 → 체르마트", "기차 20분"],
+      ["12:00", "점심, 쉬기", "마을 뒤쪽 옛 목조 창고 골목(힌터도르프) 산책"],
+      ["13:30", "수네가 지하 케이블카 → 블라우헤르드", "5개 호수길 출발점"],
+      ["14:00", "5개 호수길 약 2시간 30분", "슈텔리제 → 그린지제 → 그륀제 → 무스지제 → 라이제"],
+      ["16:30", "라이제 → 수네가 → 체르마트", "힘들면 슈텔리제 한 곳만 보고 내려와도 됨"],
+      ["저녁", "교회 다리(키르히 브뤼케)에서 마터호른 노을", "마을 안 최고의 무료 전망 자리"],
+    ],
+    tips: ["일요일이라 마트가 쉬거나 일찍 닫음. 전날 장보기", "5개 호수길은 수네가·블라우헤르드 케이블 값이 따로 듦 (패스 할인 확인)", "날씨가 나쁘면 마을·마터호른 박물관부터 보고 하늘이 갤 때 올라가기"],
+  },
+  4: {
+    detail: [
+      ["07:00", "마지막으로 마터호른 확인 (기회 3)", "숙소 앞이나 체르마트 교회 다리"],
+      ["09:00", "태쉬 체크아웃 → 비스프", "1시간"],
+      ["10:10", "비스프 → 슈피츠 → 인터라켄 오스트", "약 1시간 15분. 뢰치베르크 터널로 산을 관통"],
+      ["11:30", "인터라켄 숙소에 짐 (3박)", "역 근처. 여기서 3박이라 짐 풀고 편하게"],
+      ["12:00", "점심, Coop 장보기", "인터라켄 오스트역 앞 마트가 큼. 며칠 치 아침거리"],
+      ["13:30", "103번 버스 → 이젤트발트 20분", "패스로 무료"],
+      ["14:00", "이젤트발트 호숫가, 브리엔츠 호수 수영", "물빛이 에메랄드색. 빙하 물이라 차가움 (18~20도 정도)"],
+      ["16:30", "유람선이나 버스로 인터라켄", "유람선은 패스로 무료"],
+      ["오후", "엄마 도착: 몽트뢰 → 골든패스 → 인터라켄 오스트", "약 3시간 15분. 좌석 예약 필수, 창가로"],
+      ["저녁", "4명 같이 저녁", "숙소 주방이 있으면 장 본 걸로 해 먹기"],
+    ],
+    tips: ["이젤트발트 선착장(드라마 촬영지) 쪽은 입장료(약 5프랑)가 있음", "흐리거나 추우면 수영 대신 호숫가 산책이나 하더쿨름 전망대", "수영복·수건·아쿠아슈즈(돌바닥) 챙기기"],
+  },
+  5: {
+    detail: [
+      ["06:30", "날씨 확인 (융프라우 웹캠)", "흐리면 6일차와 맞바꾸기. 인터라켄 3박이라 바꾸기 쉬움"],
+      ["07:05", "인터라켄 오스트 → 그린델발트 터미널", "기차 약 30분"],
+      ["07:45", "아이거 익스프레스 곤돌라 → 아이거글렛쳐", "15분. 아이거 북벽을 바로 옆에 두고 올라감"],
+      ["08:15", "융프라우 철도 → 융프라우요흐 (3,454m)", "약 30분. 좌석 예약 필수(패스 있어도)"],
+      ["09:00", "스핑크스 전망대, 얼음 궁전, 플라토", "알레치 빙하가 보임. 고산이라 천천히 걷기"],
+      ["11:30", "내려와서 아이거글렛쳐 하차", ""],
+      ["12:00", "아이거 워크 → 클라이네 샤이덱 약 1시간", "아이거 북벽 아래를 걷는 쉬운 내리막"],
+      ["13:00", "클라이네 샤이덱 점심", "융프라우 3봉(아이거·묀히·융프라우)이 정면"],
+      ["14:00", "클라이네 샤이덱 → 비글렌알프 → 벵어나알프 약 1시간", "하말넘많 코스. 융프라우를 정면에 두고 걷기"],
+      ["15:30", "벵어나알프역 → 라우터브루넨 기차", "30분"],
+      ["16:00", "라우터브루넨 슈타우바흐 폭포", "역에서 걸어서 10분. 절벽에서 떨어지는 폭포"],
+      ["17:30", "라우터브루넨 → 인터라켄", "기차 20분"],
+    ],
+    tips: ["융프라우요흐는 패스 범위 밖. 그린델발트부터 할인가로 따로 결제", "고산병 예방: 뛰지 말고 물 자주 마시기", "엄마는 걷기 힘들면 클라이네 샤이덱 → 벵어나알프를 기차로"],
+  },
+  6: {
+    detail: [
+      ["07:00", "인터라켄 오스트 → 그린델발트", "기차 35분. 짐은 숙소에 두고 가벼운 가방만"],
+      ["08:00", "피르스트 곤돌라 25분", "패스 할인. 아침 일찍 갈수록 바람이 없음"],
+      ["08:30", "피르스트 → 바흐알프제 약 50분", "길이 넓고 완만. 클리프 워크(절벽 산책로)도 곤돌라역 바로 옆"],
+      ["09:30", "바흐알프제", "바람 없는 아침이면 호수에 슈렉호른이 비침. 30분~1시간 쉬기"],
+      ["10:30", "바흐알프제 → 피르스트 → 그린델발트", "걸어서 50분, 곤돌라 25분"],
+      ["12:00", "그린델발트 점심", "엄마는 여기서 먼저 인터라켄으로 돌아가도 됨"],
+      ["13:00", "버스 → 그로세 샤이덱 고개 → 로젠라우이", "약 1시간. 여름에만 다니고 1시간에 1대꼴. 시간표 꼭 확인"],
+      ["14:00", "로젠라우이 빙하 협곡 약 1시간", "좁은 협곡 사이 계단 길. 입장료 따로. 미끄러우니 운동화"],
+      ["15:30", "로젠라우이 → 마이링겐 버스 25분", "시간 남으면 라이헨바흐 폭포(셜록 홈스)"],
+      ["16:30", "마이링겐 → 브리엔츠 → 인터라켄 기차", "약 45분"],
+      ["저녁", "인터라켄 숙소, 쉬기", "다음 날 아침 체크아웃"],
+    ],
+    tips: ["짐 없이 같은 숙소로 돌아오는 날이라 버스를 한 대 놓쳐도 늦게 들어가면 그만", "그로세 샤이덱 버스는 패스 적용이 구간마다 다를 수 있음 (확인)", "날씨가 나쁘면 5일차와 맞바꾸기"],
+  },
+  7: {
+    detail: [
+      ["09:00", "인터라켄 체크아웃", "짐 들고 선착장으로 (인터라켄 오스트역 바로 뒤)"],
+      ["09:30", "브리엔츠 호수 유람선 → 브리엔츠 약 1시간 15분", "패스로 무료. 4일차에 수영한 이젤트발트도 지나감"],
+      ["11:00", "브리엔츠 → 루체른 기차 약 1시간 30분", "브뤼니히 고개를 넘는 경치 좋은 노선. 기차에서 점심"],
+      ["13:00", "루체른 숙소에 짐", "역 근처 숙소가 편함"],
+      ["14:00", "카펠교, 물의 탑", "다리 천장의 옛 그림도 보기"],
+      ["14:30", "구시가지 (바인마르크트 광장, 벽화 건물)", ""],
+      ["15:30", "무제크 성벽 걷기", "무료. 성탑에 올라가면 루체른 전체가 보임"],
+      ["17:00", "호수 유람선 1시간 (선택)", "패스로 무료. 힘들면 호숫가 벤치"],
+      ["저녁", "호숫가 저녁, 카펠교 야경", "다리 조명이 켜지는 9시 무렵이 예쁨"],
+    ],
+    tips: ["유람선이 싫으면 인터라켄에서 루체른 직행 기차(약 2시간)", "힘이 남으면 오후에 리기산 반나절 (패스로 무료). 대신 구시가지는 다음 날 오전으로", "짐이 많으면 유람선 대신 기차가 편함"],
+  },
+  8: {
+    detail: [
+      ["08:00", "숙소 체크아웃, 짐 맡기기", "루체른역 코인 로커도 가능"],
+      ["08:30", "아침 카펠교 다시 한 번", "아침엔 사람이 적어서 사진 찍기 좋음"],
+      ["09:30", "빈사의 사자상", "바위에 새긴 사자. 5분이면 충분"],
+      ["10:00", "호숫가 산책, 예수회 교회", ""],
+      ["11:00", "기념품 (마트 초콜릿이 싸고 맛있음)", ""],
+      ["12:00", "점심", ""],
+      ["13:30", "루체른 → 취리히공항 직행 약 1시간", "패스 마지막 날 사용"],
+      ["14:30", "공항 도착, 출국 수속", "출발 2시간 30분 전 도착. 면세 환급(택스 리펀) 서류"],
+    ],
+    tips: ["비행기가 저녁이면 오전에 필라투스나 리기 반나절도 가능", "남은 프랑 동전은 공항 마트에서 털기"],
+  },
+  9: {
+    detail: [
+      ["오전~오후", "경유지를 거쳐 인천 도착", "경유편 기준. 비행 편에 따라 도착 시간 다름"],
+    ],
+    tips: ["시차 7시간. 도착한 날은 쉬기"],
+  },
+};
+
+const STAYS = [
+  ["로잔", "1일차, 1박", "3명 + 엄마는 사촌언니 집", "lake"],
+  ["체르마트(태쉬)", "2–3일차, 2박", "3명", "rock"],
+  ["인터라켄", "4–6일차, 3박", "4명", "ice"],
+  ["루체른", "7일차, 1박", "4명", "meadow"],
+];
+
+// ---------- 숙소 줄 ----------
+document.getElementById("stays").innerHTML = STAYS.map(([n, d, p, c]) =>
+  `<div style="--c:var(${C[c]})"><b>${n}</b><small>${d}<br>${p}</small></div>`).join("");
+
+// ---------- 일정 ----------
+const list = document.getElementById("days");
+list.innerHTML = DAYS.map(d => {
+  const [m, day] = d.date.match(/\d+/g);
+  const photos = d.imgs.length ? `<div class="photos ${d.imgs.length === 1 ? "one" : ""}">${d.imgs.map(([t, cap]) =>
+    `<figure data-wiki="${t}"><span class="ph">${cap}</span><figcaption>${cap}</figcaption></figure>`).join("")}</div>` : "";
+  const plan = d.plan.length ? `<ul class="plan">${d.plan.map(([t, x]) => `<li><span>${t}</span><div>${x}</div></li>`).join("")}</ul>` : "";
+  const meta = [
+    d.stay ? `<span>숙박<b>${d.stay}</b></span>` : "",
+    d.mom ? `<span>엄마<b>${d.mom}</b></span>` : "",
+    d.warn ? `<span class="warn">${d.warn}</span>` : "",
+  ].join("");
+  const x = DETAIL[d.n];
+  const more = x ? `<details class="more">
+      <summary><span><span class="lbl-closed">상세 일정 보기</span><span class="lbl-open">상세 일정 접기</span></span></summary>
+      <ol class="tl">${x.detail.map(([t, what, note]) => `<li><time>${t}</time><div><p>${what}</p>${note ? `<small>${note}</small>` : ""}</div></li>`).join("")}</ol>
+      ${x.tips && x.tips.length ? `<div class="tips"><h4>알아둘 것</h4><ul>${x.tips.map(t => `<li>${t}</li>`).join("")}</ul></div>` : ""}
+    </details>` : "";
+  return `<li class="day" id="d${d.n}">
+    <button class="station" type="button" data-n="${d.n}" aria-label="${d.n}일차 지도에서 보기">${d.n}</button>
+    <div>
+      <p class="date">${d.date}</p>
+      <h3>${d.title}</h3>
+      <div class="card">${photos}${d.move ? `<p class="move"><b>${d.move}</b></p>` : ""}${plan}${meta ? `<div class="meta">${meta}</div>` : ""}${more}</div>
+    </div>
+  </li>`;
+}).join("");
+
+// ---------- 사진 (위키백과 대표 이미지) ----------
+document.querySelectorAll("figure[data-wiki]").forEach(async fig => {
+  try {
+    const r = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + fig.dataset.wiki);
+    if (!r.ok) throw 0;
+    const j = await r.json();
+    const small = j.thumbnail && j.thumbnail.source;
+    if (!small) throw 0;
+    const big = small.replace(/\/\d+px-/, "/960px-");   // 위키미디어가 미리 만들어 둔 크기만 쓸 수 있음
+    const img = new Image();
+    img.alt = fig.querySelector("figcaption").textContent;
+    img.onload = () => { const ph = fig.querySelector(".ph"); if (ph) ph.remove(); fig.prepend(img); };
+    img.onerror = () => { if (img.src !== small) img.src = small; };
+    img.src = big;
+  } catch (e) { /* 사진을 못 불러오면 이름만 보여줌 */ }
+});
+
+// ---------- 지도 ----------
+const map = L.map("map", { scrollWheelZoom: true, zoomControl: true }).setView([46.65, 7.6], 8);
+// 오픈스트리트맵 공식 서버는 파일로 연 페이지(주소 정보 없음)를 막고, CARTO는 키가 필요해서
+// 키 없이 열리는 스위스 연방 지형청(swisstopo) 지도를 씀
+const TILE_ATTR = '© <a href="https://www.swisstopo.admin.ch/">swisstopo</a>';
+let tiles = null;
+function setTiles() {
+  const layer = "pixelkarte-grau";   // 흑백 디자인이라 항상 회색 지도 (다크는 CSS로 뒤집음)
+  if (tiles) map.removeLayer(tiles);
+  tiles = L.tileLayer(`https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.${layer}/default/current/3857/{z}/{x}/{y}.jpeg`, { maxNativeZoom: 18, maxZoom: 19, attribution: TILE_ATTR }).addTo(map);
+}
+
+const layers = [], pinEls = [], dayLines = {};
+let momLine = null, casing = null, momCasing = null;
+let current = 0;
+function lineStyle(n) {
+  if (!current) return { color: css("--ink"), weight: 3, opacity: 1 };                 // 아무것도 안 골랐을 때: 전부 검정
+  if (n === current) return { color: css("--accent"), weight: 5, opacity: 1 };          // 고른 날: 노랑 굵게 (검은 테두리는 따로)
+  return { color: css("--ink"), weight: 2, opacity: .22 };                                // 나머지: 흐리게
+}
+function markPin(n) {
+  document.querySelectorAll(".pin").forEach(p => { p.classList.toggle("on", +p.dataset.n === n); p.classList.toggle("dim", !!n && +p.dataset.n !== n); });
+  document.querySelectorAll(".dot").forEach(p => { p.classList.toggle("on", +p.dataset.n === n); p.classList.toggle("dim", !!n && +p.dataset.n !== n); });
+  Object.entries(dayLines).forEach(([k, l]) => l.setStyle(lineStyle(+k)));
+  // 노랑은 밝은 지도에서 묻히니 검은 테두리 선을 밑에 깔고 그 위에 노란 선
+  if (casing) { map.removeLayer(casing); casing = null; }
+  if (momCasing) { map.removeLayer(momCasing); momCasing = null; }
+  if (dayLines[n]) {
+    casing = L.polyline(dayLines[n].getLatLngs(), { color: "#000", weight: 9, opacity: 1, lineJoin: "round", interactive: false }).addTo(map);
+    casing.bringToFront(); dayLines[n].bringToFront();
+  }
+  if (momLine) {
+    momLine.setStyle(n === 4 ? { color: css("--accent"), weight: 4, opacity: 1 } : { color: css("--ink"), weight: 2, opacity: n ? .22 : 1 });
+    if (n === 4) {
+      momCasing = L.polyline(momLine.getLatLngs(), { color: "#000", weight: 7, opacity: 1, interactive: false }).addTo(map);
+      momCasing.bringToFront(); momLine.bringToFront();
+    }
+  }
+}
+function draw() {
+  layers.forEach(l => map.removeLayer(l)); layers.length = 0;
+  if (casing) { map.removeLayer(casing); casing = null; }
+  DAYS.forEach(d => {
+    if (d.path.length > 1) { const l = L.polyline(d.path, { ...lineStyle(d.n), lineJoin: "round" }).addTo(map); dayLines[d.n] = l; layers.push(l); }
+  });
+  // 엄마: 몽트뢰 → 골든패스 → 인터라켄
+  momLine = L.polyline([P.lau, P.mon, P.gst, P.zwe, P.spiez, P.int], { color: css("--ink"), weight: 2, dashArray: "4 6" }).addTo(map);
+  layers.push(momLine);
+  // 숙소 = 이름표
+  const stayPins = [[P.lau, "로잔 1박", "up"], [P.tae, "태쉬 2박", "up"], [P.int, "인터라켄 3박", "left"], [P.luz, "루체른 1박", ""]];
+  stayPins.forEach(([at, label, dir]) => {
+    layers.push(L.marker(at, { interactive: false, icon: L.divIcon({ className: "", html: `<div class="stay-pin ${dir}">${label}</div>`, iconSize: [0, 0] }) }).addTo(map));
+  });
+  // 일차 = 번호 핀 (그날 대표 장소). dx: 가까운 핀끼리 겹치지 않게 옆으로 비킴
+  const dayPins = [[1, P.lau, 0], [2, P.chi, 0], [3, P.riff, 0], [4, P.isel, 0], [5, P.jfj, 0], [6, P.first, 0], [7, P.kap, -16], [8, P.lion, 16]];
+  pinEls.length = 0;
+  dayPins.forEach(([n, at, dx]) => {
+    const d = DAYS[n - 1];
+    const m = L.marker(at, { zIndexOffset: 1000, title: `${n}일차: ${d.title}`, icon: L.divIcon({ className: "", html: `<div class="pin" data-n="${n}">${n}</div>`, iconSize: [26, 26], iconAnchor: [13 - dx, 13] }) })
+      .bindTooltip(`${n}일차 · ${d.date.replace(/ .요일/, "")}`, { direction: "top", offset: [dx, -14] }).addTo(map);
+    m.on("click", () => go(n));
+    layers.push(m);
+  });
+  // 볼거리 = 작은 점
+  const spots = [[P.mon, "몽트뢰 (재즈 페스티벌)", "lake", 1], [P.chi, "시옹성", "lake", 2], [P.gor, "고르너그라트", "rock", 2], [P.zer, "체르마트", "rock", 2],
+    [P.riff, "리펠제", "rock", 3], [P.stel, "슈텔리제 (5개 호수길)", "rock", 3],
+    [P.isel, "이젤트발트", "ice", 4], [P.jfj, "융프라우요흐", "ice", 5], [P.wen, "벵어나알프", "ice", 5], [P.lbr, "라우터브루넨", "ice", 5],
+    [P.first, "피르스트·바흐알프제", "meadow", 6], [P.ros, "로젠라우이", "meadow", 6], [P.kap, "카펠교", "meadow", 7], [P.lion, "빈사의 사자상", "meadow", 8]];
+  // 공항: 제네바 도착(1일차), 취리히 출국(8일차)
+  const plane = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
+  [[P.gva, "제네바공항 도착", "1일차 도착", 1, "east"], [P.zrh, "취리히공항 출국", "8일차 출국", 8, ""]].forEach(([at, label, tip, n, side]) => {
+    const air = L.marker(at, { zIndexOffset: 900, title: label, icon: L.divIcon({ className: "", html: `<div class="air-pin ${side}">${plane}${label}</div>`, iconSize: [0, 0] }) })
+      .bindTooltip(tip, { direction: "top", offset: [0, -14] }).addTo(map);
+    air.on("click", () => go(n));
+    layers.push(air);
+  });
+  spots.forEach(([at, name, c, n]) => {
+    const m = L.marker(at, { icon: L.divIcon({ className: "", html: `<div class="dot" data-n="${n}"></div>`, iconSize: [13, 13], iconAnchor: [6.5, 6.5] }), title: name })
+      .bindTooltip(name, { direction: "top", offset: [0, -6] }).addTo(map);
+    m.on("click", () => go(n));
+    layers.push(m);
+  });
+  markPin(current);   // 선택 상태를 새로 그린 선·핀·점에 다시 적용
+}
+setTiles();
+draw();
+function fitAll() { map.invalidateSize(); map.fitBounds(L.latLngBounds(Object.values(P)), { paddingTopLeft: [24, 48], paddingBottomRight: [24, 24] }); }
+fitAll();
+addEventListener("load", () => { if (!current) fitAll(); });   // 글꼴·사진이 다 들어온 뒤 지도 크기가 바뀌면 다시 맞춤
+
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function setActive(n) {
+  current = n; markPin(n);
+  document.querySelectorAll(".day").forEach(el => el.classList.toggle("active", el.id === "d" + n));
+}
+let lockUntil = 0;   // 숫자·핀을 눌러 스크롤이 움직이는 동안엔 스크롤 감지를 잠깐 멈춤
+function go(n, scroll = true) {
+  const d = DAYS[n - 1];
+  setActive(n);
+  lockUntil = Date.now() + 2000;
+  const area = d.focus || d.path;
+  if (area.length > 1) map.flyToBounds(L.latLngBounds(area), { padding: [60, 60], maxZoom: d.focus ? 15 : 13, animate: !reduce, duration: .8 });
+  else map.flyTo(d.at, d.zoom, { animate: !reduce, duration: .8 });
+  if (scroll && innerWidth > 900) document.getElementById("d" + n).scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+}
+list.addEventListener("click", e => { const b = e.target.closest(".station"); if (b) go(+b.dataset.n, false); });
+
+// 스크롤로 보고 있는 날의 코스를 지도에서 강조 (PC에서 지도가 옆에 붙어 있을 때)
+const seen = new IntersectionObserver(entries => {
+  if (innerWidth <= 900 || Date.now() < lockUntil) return;
+  const hit = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+  if (!hit) return;
+  const n = +hit.target.id.slice(1);
+  if (n === current) return;
+  setActive(n);
+  const d = DAYS[n - 1], area = d.focus || d.path;
+  // 그날 코스가 지금 지도 화면 밖에 있으면 그쪽으로 이동
+  if (area.length > 1 && !map.getBounds().contains(L.latLngBounds(area)))
+    map.flyToBounds(L.latLngBounds(area), { padding: [60, 60], maxZoom: d.focus ? 15 : 13, animate: !reduce, duration: .8 });
+}, { rootMargin: "-35% 0px -55% 0px" });
+// 처음 열었을 땐 전체 경로를 보여주고, 사용자가 스크롤을 시작하면 그때부터 따라 강조
+addEventListener("scroll", () => document.querySelectorAll(".day").forEach(el => seen.observe(el)), { once: true, passive: true });
+// 상세 일정을 펼치면 그 카드 사진을 컬러로
+list.addEventListener("toggle", e => { if (e.target.matches("details.more")) e.target.closest(".card").classList.toggle("open", e.target.open); }, true);
+
+// ---------- 밝게/어둡게 ----------
+const btn = document.getElementById("theme");
+function isDark() { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
+function syncBtn() { btn.textContent = isDark() ? "밝게 보기" : "어둡게 보기"; }
+btn.addEventListener("click", () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; syncBtn(); setTiles(); draw(); });
+syncBtn();
+</script>
+</body>
+</html>
